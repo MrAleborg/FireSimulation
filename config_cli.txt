@@ -1,0 +1,4 @@
+height: 20
+width: 40
+fires: (0,1), (3,3), (6,8)
+propagation: 0.55
