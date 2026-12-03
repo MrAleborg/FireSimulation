@@ -27,6 +27,7 @@ import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.ScrollPaneConstants;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingWorker;
 import javax.swing.Timer;
@@ -280,8 +281,8 @@ public class SimulationWindow extends JFrame {
         side.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         side.add(fields, BorderLayout.NORTH);
         // Scrolls when the window is too short to show the fields and the legend
-        JScrollPane scroll = new JScrollPane(side, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
-            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        JScrollPane scroll = new JScrollPane(side, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+            ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getVerticalScrollBar().setUnitIncrement(16);
         // Room for the scroll bar, so the content keeps its 320 px when it shows
