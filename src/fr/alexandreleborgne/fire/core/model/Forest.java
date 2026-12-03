@@ -48,6 +48,22 @@ public class Forest {
 
     /**
      * 
+     * @return the forest width
+     */
+    public int getWidth() {
+        return width;
+    }
+
+    /**
+     * 
+     * @return the forest height
+     */
+    public int getHeight() {
+        return height;
+    }
+
+    /**
+     *
      * @return true if at least one cell has state FIRE, false otherwise.
      */
     public boolean isBurning() {

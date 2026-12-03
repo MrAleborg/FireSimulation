@@ -1,6 +1,5 @@
 package fr.alexandreleborgne.fire.gui;
 
-import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Point;
 import java.awt.event.MouseAdapter;
@@ -8,14 +7,10 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.IntStream;
 
 import javax.swing.JPanel;
 
-import fr.alexandreleborgne.fire.core.Configuration;
-import fr.alexandreleborgne.fire.core.Simulator;
 import fr.alexandreleborgne.fire.core.model.Forest;
 
 /** 
@@ -24,7 +19,7 @@ import fr.alexandreleborgne.fire.core.model.Forest;
  *  - when cells get smaller than MIN_CELL_PIXELS, blocks of 2^level x 2^level cells are drawn as one, in the color of their gravest cell. <br>
  *  - Mouse wheel zooms on the cursor, drag pans, double-click fits the whole grid again. */
 public class ForestView extends JPanel {
-    private Simulator simulator;
+    private Forest forest;
     /** 1 = whole grid fits the panel. */
     private double zoom = 1;
     /** Pixel shift of the grid from its centered position. */
@@ -34,19 +29,15 @@ public class ForestView extends JPanel {
     /** Smallest on-screen size of a level cell, so a lone fire stays visible zoomed out. */
     private static final int MIN_CELL_PIXELS = 4;
     private static final int BACKGROUND = 0x202020;
-    /** Indexed by State.getValue(); 2 is unused (magenta, so a bug shows up). */
-    private static final int[] PALETTE = { 0x2E7D32, 0x757575, 0xFF00FF, 0xFF6D00 };
+    /** Indexed by State.getValue(). CATCHING_FIRE (light orange): the fires of the next step. */
+    private static final int[] PALETTE = { 0x2E7D32, 0x757575, 0xFFB74D, 0xFF6D00 };
 
-    /** levels.get(i) = level i+1: each cell is the OR (= gravest, since TREE=0, ASH=1, FIRE=3) of 2x2 cells below. */
-    private final List<byte[]> levels = new ArrayList<>();
-    /** Forest the levels were built from: rebuilt when the simulator or its step changes. */
-    private Simulator builtFor;
-    private int builtStep = -1;
+    private final ForestLevels levels;
     private BufferedImage frame;
 
-    public ForestView(Simulator simulator) {
-        this.simulator = simulator;
-        setBackground(new Color(0x202020));
+    public ForestView(Forest forest) {
+        this.forest = forest;
+        this.levels = new ForestLevels(forest);
         MouseAdapter mouse = new MouseAdapter() {
             private Point last;
 
@@ -80,14 +71,25 @@ public class ForestView extends JPanel {
         addMouseWheelListener(mouse);
     }
 
-    /** Shows another simulation, e.g. after the configuration changed. Keeps the zoom if the grid size is the same. */
-    public void setSimulator(Simulator simulator) {
-        Configuration old = this.simulator.getConfig();
-        Configuration now = simulator.getConfig();
-        this.simulator = simulator;
-        if (old.getWidth() != now.getWidth() || old.getHeight() != now.getHeight()) {
+    /**
+     * Call when the whole forest changed (new simulation): drops the cached levels.
+     * Keeps the zoom if the grid size is the same.
+     */
+    public void setForest(Forest forest) {
+        if (forest.getWidth() != this.forest.getWidth() || forest.getHeight() != this.forest.getHeight()) {
             resetView();
         }
+        this.forest = forest;
+        levels.setForest(forest);
+        repaint();
+    }
+
+    /**
+     * Call when the forest changed only at these cells, given as y * width + x (e.g. a step move):
+     * updates their blocks in the cached levels instead of rebuilding them.
+     */
+    public void cellsChanged(List<int[]> changed) {
+        levels.cellsChanged(changed);
         repaint();
     }
 
@@ -100,8 +102,8 @@ public class ForestView extends JPanel {
 
     /** Zooms by {@code factor} keeping the point under (mx, my) still. */
     private void zoomAt(int mx, int my, double factor) {
-        int cols = simulator.getConfig().getWidth();
-        int rows = simulator.getConfig().getHeight();
+        int cols = forest.getWidth();
+        int rows = forest.getHeight();
         // Max zoom: one cell about as big as the panel
         double newZoom = Math.max(1, Math.min(zoom * factor, Math.max(cols, rows)));
         double ratio = newZoom / zoom;
@@ -120,53 +122,11 @@ public class ForestView extends JPanel {
         return Math.max(-limit, Math.min(pan, limit));
     }
 
-    /** Cells per row (or column) at level L, for n cells at level 0. */
-    private static int sizeAt(int n, int level) {
-        return (int) ((n + (1L << level) - 1) >> level);
-    }
-
-    /** Level L (>= 1) of the pyramid, built lazily from the current step. */
-    private byte[] level(int level) {
-        if (builtFor != simulator || builtStep != simulator.getCurrentStep()) {
-            levels.clear();
-            builtFor = simulator;
-            builtStep = simulator.getCurrentStep();
-        }
-        while (levels.size() < level) {
-            levels.add(downsample(levels.size() + 1));
-        }
-        return levels.get(level - 1);
-    }
-
-    /** Builds level L from level L-1 (the forest itself for L = 1), rows in parallel. */
-    private byte[] downsample(int level) {
-        Forest forest = simulator.getForest();
-        int cols = simulator.getConfig().getWidth();
-        int rows = simulator.getConfig().getHeight();
-        int srcW = sizeAt(cols, level - 1), srcH = sizeAt(rows, level - 1);
-        int w = sizeAt(cols, level), h = sizeAt(rows, level);
-        byte[] src = level == 1 ? null : levels.get(level - 2);
-        byte[] dst = new byte[w * h];
-        IntStream.range(0, h).parallel().forEach(y -> {
-            for (int x = 0; x < w; x++) {
-                int merged = 0;
-                for (int sy = 2 * y; sy < Math.min(srcH, 2 * y + 2); sy++) {
-                    for (int sx = 2 * x; sx < Math.min(srcW, 2 * x + 2); sx++) {
-                        merged |= src == null ? forest.getCellState(sx, sy).getValue() : src[sy * srcW + sx];
-                    }
-                }
-                dst[y * w + x] = (byte) merged;
-            }
-        });
-        return dst;
-    }
-
     @Override
     protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Forest forest = this.simulator.getForest();
-        int rows = this.simulator.getConfig().getHeight();
-        int cols = this.simulator.getConfig().getWidth();
+        // No super.paintComponent: the frame below covers every pixel
+        int rows = forest.getHeight();
+        int cols = forest.getWidth();
         int w = getWidth();
         int h = getHeight();
         if (w == 0 || h == 0) {
@@ -179,19 +139,23 @@ public class ForestView extends JPanel {
         double left = (w - cols * cellSize) / 2 + panX;
         double top = (h - rows * cellSize) / 2 + panY;
 
+        if (frame == null || frame.getWidth() != w || frame.getHeight() != h) {
+            frame = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+        }
+        drawCells(((DataBufferInt) frame.getRaster().getDataBuffer()).getData(), w, h, left, top, cellSize);
+        g.drawImage(frame, 0, 0, null);
+    }
+
+    /** Fills the panel pixels with the grid placed at (left, top), at the finest level whose cells stay visible. */
+    private void drawCells(int[] pixels, int w, int h, double left, double top, double cellSize) {
         // Finest level where one level cell covers at least MIN_CELL_PIXELS pixels
         int lvl = 0;
         while (cellSize * (1L << lvl) < MIN_CELL_PIXELS) {
             lvl++;
         }
         double size = cellSize * (1L << lvl);
-        int lw = sizeAt(cols, lvl), lh = sizeAt(rows, lvl);
-        byte[] cells = lvl == 0 ? null : level(lvl);
-
-        if (frame == null || frame.getWidth() != w || frame.getHeight() != h) {
-            frame = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        }
-        int[] pixels = ((DataBufferInt) frame.getRaster().getDataBuffer()).getData();
+        int lw = ForestLevels.sizeAt(forest.getWidth(), lvl), lh = ForestLevels.sizeAt(forest.getHeight(), lvl);
+        byte[] cells = lvl == 0 ? null : levels.level(lvl);
         // Column -> cell x once per frame instead of once per pixel (-1 = outside the grid)
         int[] cellX = new int[w];
         for (int x = 0; x < w; x++) {
@@ -210,7 +174,5 @@ public class ForestView extends JPanel {
                 }
             }
         }
-        g.drawImage(frame, 0, 0, null);
     }
-    
 }

@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 import java.util.stream.Collectors;
 
 import javax.swing.BorderFactory;
@@ -25,6 +26,7 @@ import javax.swing.JSpinner;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingWorker;
 import javax.swing.Timer;
 import javax.swing.WindowConstants;
 
@@ -35,15 +37,25 @@ import fr.alexandreleborgne.fire.core.Simulator;
 public class SimulationWindow extends JFrame {
     private final Path configPath;
     private final ForestView view;
-    private final Timer timer;
     private Simulator simulator;
+    private boolean computed;
+
+    private final JButton computeButton = new JButton("Compute steps");
+    private final JButton resetButton = new JButton("Reset");
     private final SpinnerNumberModel stepModel = new SpinnerNumberModel(0, 0, 0, 1);
     private final JSpinner stepField = new JSpinner(stepModel);
-    private final JComponent[] stepNav;
+    private final JButton replayButton = new JButton("Replay");
     private final JButton playButton = new JButton("Play");
     private final JButton pauseButton = new JButton("Pause");
-    private final JButton replayButton = new JButton("Replay");
-    private boolean computed;
+    private final JButton previousButton = new JButton("Previous");
+    private final JButton nextButton = new JButton("Next");
+    private final JComponent[] stepNav = { replayButton, playButton, pauseButton, previousButton, nextButton, stepField };
+    /** Replays one recorded step per tick, stops at the last one. */
+    private final Timer timer = new Timer(100, e -> {
+        if (!moveTo(stepModel.getNextValue())) {
+            play(false);
+        }
+    });
 
     private final JSpinner heightField = new JSpinner(new SpinnerNumberModel(1, 1, 10_000, 1));
     private final JSpinner widthField = new JSpinner(new SpinnerNumberModel(1, 1, 10_000, 1));
@@ -55,24 +67,44 @@ public class SimulationWindow extends JFrame {
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         this.configPath = Path.of(configPath);
         this.simulator = new Simulator(configPath);
-        this.view = new ForestView(simulator);
+        this.view = new ForestView(simulator.getForest());
+        wireListeners();
 
-        JButton run = new JButton("Compute steps");
-        JButton previous = new JButton("Previous");
-        JButton next = new JButton("Next");
+        Font big = computeButton.getFont().deriveFont(28f);
+        // Controls first: the steps panel sizes the step field on the styled Compute button
+        JPanel controls = controlsPanel(big);
+        add(view, BorderLayout.CENTER);
+        add(controls, BorderLayout.NORTH);
+        add(stepsPanel(big), BorderLayout.SOUTH);
+        add(configPanel(big.deriveFont(24f)), BorderLayout.EAST);
+        setStepNavEnabled(false);
+        // Wide enough to keep all controls on one row (FlowLayout would wrap and clip them)
+        setSize(Math.max(1024, controls.getPreferredSize().width), 768);
+        setLocationRelativeTo(null);
+    }
+
+    private void wireListeners() {
         // Every way of moving (timer, buttons, typing a step) goes through this spinner
         stepField.addChangeListener(e -> {
-            simulator.getStep((Integer) stepField.getValue());
-            view.repaint();
+            // Nothing recorded to move through (before Compute, or while Reset swaps the simulator)
+            if (!computed) {
+                return;
+            }
+            int from = simulator.getCurrentStep();
+            int to = (Integer) stepField.getValue();
+            simulator.getStep(to);
+            view.cellsChanged(simulator.getChanges(from, to));
             updatePlayButtons();
         });
-        // Replays one recorded step per tick
-        timer = new Timer(100, e -> {
-            if (stepModel.getNextValue() == null) {
-                play(false);
-            } else {
-                stepField.setValue(stepModel.getNextValue());
+        computeButton.addActionListener(e -> compute());
+        resetButton.addActionListener(e -> {
+            if (applyConfig()) {
+                computeButton.setEnabled(true);
             }
+        });
+        replayButton.addActionListener(e -> {
+            stepField.setValue(0);
+            play(true);
         });
         playButton.addActionListener(e -> {
             // At the end, Play starts over like Replay
@@ -82,39 +114,63 @@ public class SimulationWindow extends JFrame {
             play(true);
         });
         pauseButton.addActionListener(e -> play(false));
-        stepNav = new JComponent[] { replayButton, playButton, pauseButton, previous, next, stepField };
-        run.addActionListener(e -> {
-            run.setEnabled(false);
-            simulator.simulate();
-            // simulate() leaves the simulator on its last step
-            stepModel.setMaximum(simulator.getCurrentStep());
-            stepModel.setValue(simulator.getCurrentStep());
-            stepField.setValue(0);
-            setStepNavEnabled(true);
-            // Wait on step 0 for the user to press Play
-        });
-        replayButton.addActionListener(e -> {
-            stepField.setValue(0);
-            play(true);
-        });
-        previous.addActionListener(e -> {
+        previousButton.addActionListener(e -> {
             play(false);
-            if (stepModel.getPreviousValue() != null) {
-                stepField.setValue(stepModel.getPreviousValue());
-            }
+            moveTo(stepModel.getPreviousValue());
         });
-        next.addActionListener(e -> {
+        nextButton.addActionListener(e -> {
             play(false);
-            if (stepModel.getNextValue() != null) {
-                stepField.setValue(stepModel.getNextValue());
-            }
+            moveTo(stepModel.getNextValue());
         });
-        JButton reset = new JButton("Reset");
-        reset.addActionListener(e -> {
-            if (applyConfig()) {
-                run.setEnabled(true);
+    }
+
+    /** Moves to {@code step}, a value of stepModel (null past either end: does nothing). @return whether it moved */
+    private boolean moveTo(Object step) {
+        if (step == null) {
+            return false;
+        }
+        stepField.setValue(step);
+        return true;
+    }
+
+    /** Runs the whole simulation off the event thread (a big grid takes seconds), then waits on step 0. */
+    private void compute() {
+        computeButton.setEnabled(false);
+        // Reset would swap the simulator under the running worker
+        resetButton.setEnabled(false);
+        // Repaints meanwhile may show a half-computed forest
+        new SwingWorker<Integer, Void>() {
+            /** Returns the last step; leaves the simulator rewound on step 0, off the event thread too. */
+            @Override
+            protected Integer doInBackground() {
+                simulator.simulate();
+                int last = simulator.getCurrentStep();
+                simulator.getStep(0);
+                return last;
             }
-        });
+
+            @Override
+            protected void done() {
+                resetButton.setEnabled(true);
+                int last;
+                try {
+                    last = get();
+                } catch (InterruptedException | ExecutionException ex) {
+                    // The simulator is left half-run: only Reset can recover
+                    JOptionPane.showMessageDialog(SimulationWindow.this, String.valueOf(ex.getCause()),
+                        "Simulation failed", JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                // simulate() changed the whole forest
+                view.setForest(simulator.getForest());
+                stepModel.setMaximum(last);
+                setStepNavEnabled(true);
+            }
+        }.execute();
+    }
+
+    /** Compute, Reset and the speed slider. */
+    private JPanel controlsPanel(Font font) {
         // Slider value = steps per second
         JSlider speed = new JSlider(1, 40, 20);
         JLabel speedLabel = new JLabel();
@@ -125,42 +181,43 @@ public class SimulationWindow extends JFrame {
         applySpeed.run();
         speed.addChangeListener(e -> applySpeed.run());
         speedLabel.setLabelFor(speed);
-        Font big = run.getFont().deriveFont(28f);
-        run.setMargin(new Insets(12, 28, 12, 28));
-        run.setFont(big);
-        reset.setMargin(run.getMargin());
-        reset.setFont(big);
-        speedLabel.setFont(big);
         speed.setPreferredSize(new Dimension(380, 60));
+        computeButton.setMargin(new Insets(12, 28, 12, 28));
+        resetButton.setMargin(computeButton.getMargin());
+        applyFont(font, computeButton, resetButton, speedLabel);
+
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.CENTER, 48, 12));
-        controls.add(run);
-        controls.add(reset);
+        controls.add(computeButton);
+        controls.add(resetButton);
         controls.add(speedLabel);
         controls.add(speed);
-        JPanel steps = new JPanel(new FlowLayout(FlowLayout.CENTER, 24, 12));
+        return controls;
+    }
+
+    /** "Step", the step navigation, then "/ total". */
+    private JPanel stepsPanel(Font font) {
         JLabel stepLabel = new JLabel("Step");
         stepLabel.setLabelFor(stepField);
-        stepLabel.setFont(big);
+        JLabel totalLabel = new JLabel("/ 0");
+        // The model also fires when Compute or Reset changes its maximum
+        stepModel.addChangeListener(e -> totalLabel.setText("/ " + stepModel.getMaximum()));
+        applyFont(font, stepLabel, totalLabel);
+        applyFont(font, stepNav);
+        stepField.setPreferredSize(new Dimension(140, computeButton.getPreferredSize().height));
+
+        JPanel steps = new JPanel(new FlowLayout(FlowLayout.CENTER, 24, 12));
         steps.add(stepLabel);
         for (JComponent c : stepNav) {
-            c.setFont(big);
             steps.add(c);
         }
-        // "/ total" after the step field; the model also fires when Compute or Reset changes its maximum
-        JLabel totalLabel = new JLabel("/ 0");
-        totalLabel.setFont(big);
-        stepModel.addChangeListener(e -> totalLabel.setText("/ " + stepModel.getMaximum()));
         steps.add(totalLabel);
-        stepField.setPreferredSize(new Dimension(140, run.getPreferredSize().height));
-        setStepNavEnabled(false);
+        return steps;
+    }
 
-        add(view, BorderLayout.CENTER);
-        add(controls, BorderLayout.NORTH);
-        add(steps, BorderLayout.SOUTH);
-        add(configPanel(run.getFont().deriveFont(24f)), BorderLayout.EAST);
-        // Wide enough to keep all controls on one row (FlowLayout would wrap and clip them)
-        setSize(Math.max(1024, controls.getPreferredSize().width), 768);
-        setLocationRelativeTo(null);
+    private static void applyFont(Font font, JComponent... components) {
+        for (JComponent c : components) {
+            c.setFont(font);
+        }
     }
 
     private void play(boolean playing) {
@@ -254,12 +311,12 @@ public class SimulationWindow extends JFrame {
             return false;
         }
         play(false);
-        // Rewind on the old simulator first: the listener would call getStep on the new, unsimulated one
+        // First: the listener then skips the useless rewind of the old simulator
+        setStepNavEnabled(false);
         stepField.setValue(0);
         stepModel.setMaximum(0);
-        setStepNavEnabled(false);
         simulator = new Simulator(config);
-        view.setSimulator(simulator);
+        view.setForest(simulator.getForest());
         return true;
     }
 }
