@@ -14,33 +14,28 @@ From the project root:
 javac -d bin $(find src -name '*.java')
 ```
 
-### Executable jar
-
-After compiling:
+Optionally, package the compiled classes as an executable jar:
 
 ```sh
 jar --create --file fire-simulation.jar --main-class fr.alexandreleborgne.fire.app.App -C bin .
 ```
 
-Run it like the commands below, with `java -jar fire-simulation.jar` in place of `java -cp bin fr.alexandreleborgne.fire.app.App`:
-
-```sh
-java -jar fire-simulation.jar config.txt
-java -jar fire-simulation.jar --cli config_cli.txt
-```
-
 ## Run
+
+Each mode runs from the compiled classes or from the jar.
 
 Window (default): compute the steps, then play, pause or browse them. Mouse wheel zooms, drag pans, double-click fits the grid.
 
 ```sh
 java -cp bin fr.alexandreleborgne.fire.app.App config.txt
+java -jar fire-simulation.jar config.txt
 ```
 
 CLI (`--cli`): prints the initial and final forest and the number of steps.
 
 ```sh
 java -cp bin fr.alexandreleborgne.fire.app.App --cli config_cli.txt
+java -jar fire-simulation.jar --cli config_cli.txt
 ```
 
 ### Colors in the window
