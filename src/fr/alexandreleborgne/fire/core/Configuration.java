@@ -11,6 +11,12 @@ import java.util.regex.Pattern;
 
 import fr.alexandreleborgne.fire.core.model.Point;
 
+/**
+ * 
+ * Configuration for fire simulation.
+ * 
+ * Provides height, width of the forest, fire locations at step 0 and probability for propagation.
+ */
 public class Configuration {
 
     private static final String POINT_REGEX = "\\s*\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)\\s*";
@@ -26,11 +32,22 @@ public class Configuration {
     private List<Point> fires = Collections.emptyList();
     private double propagation = 0.d;
 
+    /**
+     * Reads config file to build the Configuration.
+     * 
+     * @param path: config file path
+     * @throws IOException
+     */
     public Configuration(String path) throws IOException {
         this(Files.readAllLines(Paths.get(path)));
     }
 
-    /** Parses config lines; unrecognized lines are ignored. */
+    /** 
+     * Parses config lines. 
+     * Unrecognized lines are ignored. 
+     * 
+     * @param lines: lines of configuration to parse
+     * */
     public Configuration(List<String> lines) {
         lines.forEach(line -> {
             Matcher matcher = HEIGHT_PATTERN.matcher(line);
@@ -58,32 +75,50 @@ public class Configuration {
         });   
     }
 
+    /**
+     * 
+     * @return height
+     */
     public int getHeight() {
         return height;
     }
 
+    /**
+     * 
+     * @return width
+     */
     public int getWidth() {
         return width;
     }
 
+    /**
+     * 
+     * @return fires at step 0
+     */
     public List<Point> getFires() {
         return fires;
     }
 
+    /**
+     * 
+     * @return propagation: the probability to progagate fire to neighbors
+     */
     public double getPropagation() {
         return propagation;
     }
 
-    /** @throws IllegalArgumentException if the forest cannot be built from this configuration */
-    public void validate() {
-        if (height <= 0 || width <= 0) {
+    /** 
+     * Validates that the config is valid to build the forest 
+     * 
+     * @throws IllegalArgumentException if the forest cannot be built from this configuration 
+     * */
+    public void validate() throws IllegalArgumentException {
+        if (this.height <= 0 || this.width <= 0) {
             throw new IllegalArgumentException("Height and width must be greater than 0");
         }
-        for (Point fire : fires) {
-            if (fire.getX() >= width || fire.getY() >= height) {
-                throw new IllegalArgumentException("Fire (%d,%d) is outside the %dx%d forest"
-                    .formatted(fire.getX(), fire.getY(), width, height));
-            }
+        if(this.fires.stream().anyMatch(point -> 
+            point.getX() < 0 || point.getX() >= this.width || point.getY() < 0 || point.getY() >= height)) {
+            throw new IllegalArgumentException("All fires must be on the map.");
         }
     }
 }

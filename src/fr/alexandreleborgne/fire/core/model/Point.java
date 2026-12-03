@@ -1,31 +1,39 @@
 package fr.alexandreleborgne.fire.core.model;
 
+/**
+ * 
+ * Point
+ * 
+ * Simple representation of a point with coordinates x and y.
+ */
 public class Point {
     private final int x;
     private final int y;
 
+    /**
+     * Constructor
+     * 
+     * @param x
+     * @param y
+     */
     public Point(int x, int y) {
         this.x = x;
         this.y = y;
     }
 
+    /**
+     * 
+     * @return x
+     */
     public int getX() {
         return x;
     }
 
+    /**
+     * 
+     * @return y
+     */
     public int getY() {
         return y;
-    }
-
-    @Override
-    public boolean equals(Object obj) {
-        return this == obj || (obj instanceof Point point
-            && point.getX() == this.getX() 
-            && point.getY() == this.getY());
-    }
-
-    @Override
-    public int hashCode() {
-        return super.hashCode();
     }
 }

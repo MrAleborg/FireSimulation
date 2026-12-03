@@ -7,40 +7,80 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+/**
+ * 
+ * Forest
+ * 
+ * Simple representation of the forest as a grid of Height x Width
+ */
 public class Forest {
     private final int width;
     private final int height;
     private final Deque<Point> fires;
     private final State[][] map;
 
-    public Forest(int height, int width, List<Point> burningPoints) {
+    /**
+     * Constructor
+     * 
+     * @param height
+     * @param width
+     * @param fires
+     */
+    public Forest(int height, int width, List<Point> fires) {
         this.height = height;
         this.width = width;
         this.map = new State[this.height][this.width];
         this.fires = new ArrayDeque<>();
-        reset(burningPoints);
+        reset(fires);
     }
 
-    private void reset(List<Point> burningPoints) {
+    /**
+     * Resets the Forest and sets fire places.  
+     * @param fires
+     */
+    private void reset(List<Point> fires) {
         for(State[] line : map) {
             Arrays.fill(line, State.TREE);
         }
         this.fires.clear();
-        burningPoints.forEach(p -> setCell(p.getX(), p.getY(), State.FIRE));
+        fires.forEach(p -> setCell(p.getX(), p.getY(), State.FIRE));
     }
 
+    /**
+     * 
+     * @return true if at least one cell has state FIRE, false otherwise.
+     */
     public boolean isBurning() {
         return !this.fires.isEmpty();
     }
 
+    /**
+     * Gets fires as a Queue
+     * 
+     * @return fires
+     */
     public Deque<Point> getFires() {
         return fires;
     }
 
+    /**
+     * Gives the State of a given cell.
+     *  
+     * @param x
+     * @param y
+     * @return State for coordinates x, y
+     */
     public State getCellState(int x, int y) {
         return map[y][x];
     }
 
+    /**
+     * Set State for cell at given coodinates.
+     *  
+     * @param x
+     * @param y
+     * @param state
+     */
     public void setCell(int x, int y, State state) {
         this.map[y][x]=state;
         if(state == State.FIRE) {
@@ -56,8 +96,6 @@ public class Forest {
                 switch (state) {
                     case TREE:
                         return "T";
-                    case ASH:
-                        return "_";
                     case FIRE:
                         return "0";
                     default:

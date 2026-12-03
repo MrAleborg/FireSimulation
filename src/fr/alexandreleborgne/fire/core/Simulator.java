@@ -9,73 +9,134 @@ import fr.alexandreleborgne.fire.core.model.Forest;
 import fr.alexandreleborgne.fire.core.model.Point;
 import fr.alexandreleborgne.fire.core.model.State;
 
+/**
+ * 
+ * Simulator
+ * 
+ * Simulates the fire propagation.
+ * Stores the history of steps to replay the simulation.
+ */
 public class Simulator {
     private final Forest forest;
     private final Configuration config;
     private final Random random;
     private int currentStep = 0;
-    private List<List<Point>> steps;
+    /**
+     * Represents the history of changes. 
+     * If a cell is in the history at a given step, it means it was on fire at this step.
+     * Cells coordinates are flatten:
+     * <br>
+     * - encode coordinates (x, y) -> y * width + x <br>
+     * - decode coordinates i -> (i % width, i / width)
+     */
+    private List<int[]> steps;
+    private final int width;
+    private final int height;
 
+    /**
+     * Constructor
+     * 
+     * @param filePath: config file
+     * @throws IOException
+     */
     public Simulator(String filePath) throws IOException {
         this(new Configuration(filePath));
     }
 
+    /**
+     * Constructor that takes the already built Configuration.
+     * 
+     * @param config
+     */
     public Simulator(Configuration config) {
         this.random = new Random();
         this.config = config;
-        this.forest = new Forest(this.config.getHeight(), this.config.getWidth(), this.config.getFires());
+        this.width = this.config.getWidth();
+        this.height = this.config.getHeight();
+        this.forest = new Forest(this.height, this.width, this.config.getFires());
     }
 
+    /**
+     * 
+     * @return the forest grid
+     */
     public Forest getForest() {
         return forest;
     }
 
+    /**
+     * 
+     * @return the Configuration.
+     */
     public Configuration getConfig() {
         return config;
     }
 
+    /**
+     * 
+     * @return the current step of the simulation
+     */
     public int getCurrentStep() {
         return currentStep;
     }
 
+    /**
+     * Weither the fire should propagate according to propagation probability from the configuration.
+     * 
+     * @return true or false
+     */
     private boolean propagates() {
         return this.random.nextDouble() < this.config.getPropagation();
     }
 
-    public List<Point> propagateFire() {
-        Forest forest = getForest();
-        int width = getConfig().getWidth();
-        int height = getConfig().getHeight();
+    /**
+     * Compute one step of fire propagation
+     * 
+     * @return
+     */
+    public int[] propagateFire() {
         List<Point> newFires = new ArrayList<>();
-        while (forest.isBurning()) {
-            Point fire = forest.getFires().poll();
-            forest.setCell(fire.getX(), fire.getY(), State.ASH);
+        while (this.forest.isBurning()) {
+            Point fire = this.forest.getFires().poll();
+            this.forest.setCell(fire.getX(), fire.getY(), State.ASH);
             int[][] neighbours = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
-            for (int[] d : neighbours) {
-                int x = fire.getX() + d[0];
-                int y = fire.getY() + d[1];
-                if (x >= 0 && x < width && y >= 0 && y < height
-                    && forest.getCellState(x, y) == State.TREE
+            for (int[] neighbour : neighbours) {
+                int xNeighbour = fire.getX() + neighbour[0];
+                int yNeighbour = fire.getY() + neighbour[1];
+                if (xNeighbour >= 0 && xNeighbour < this.width && yNeighbour >= 0 && yNeighbour < height
+                    && this.forest.getCellState(xNeighbour, yNeighbour) == State.TREE
                     && this.propagates()) {
-                    forest.setCell(x, y, State.CATCHING_FIRE);
-                    newFires.add(new Point(x, y));
+                    // Following line prevents one cell to be added multiple times in the list of fires. 
+                    // It prevents trying propagation multiple times from the same cell on next step.
+                    this.forest.setCell(xNeighbour, yNeighbour, State.CATCHING_FIRE);
+                    newFires.add(new Point(xNeighbour, yNeighbour));
                 }
             }
         }
         newFires.forEach(fire -> forest.setCell(fire.getX(), fire.getY(), State.FIRE));
-        return newFires;
+        return newFires.stream().mapToInt(this::flattenPoint).toArray();
     }
 
+    /**
+     * Runs the whole simulation from initial to final step.
+     */
     public void simulate() {
         this.steps = new ArrayList<>();
-        this.steps.add(this.config.getFires());
+        int[] firesArr = config.getFires().stream().mapToInt(this::flattenPoint).toArray();
+        this.steps.add(firesArr);
         this.currentStep = 0;
         while (this.forest.isBurning()) {
             this.steps.add(this.propagateFire());
-            this.currentStep++;         
+            this.currentStep++;
         }
     }
 
+    /**
+     * Retrieves the forest state at a given state.
+     * 
+     * @param step
+     * @return the forest state at provided step.
+     */
     public Forest getStep(int step) {
         if(step < 0 || step >= this.steps.size()) {
             return this.forest;
@@ -91,35 +152,52 @@ public class Simulator {
         return this.forest;
     }
 
+    /**
+     * Go to next step
+     * 
+     * @return the state of the forest at next step.
+     */
     public Forest nextStep() {
         if(currentStep >= this.steps.size()-1) {
             return this.forest;
         }
-        this.steps.get(this.currentStep).forEach(point -> {
-            this.forest.setCell(point.getX(), point.getY(), State.ASH);
-        });
+        // All current fires extinguish and leave ashes
+        this.setAll(this.steps.get(this.currentStep), State.ASH);
         this.currentStep++;
         // setCell(FIRE) enqueues: without this the queue grows by a whole step on every move
         this.forest.getFires().clear();
-        this.steps.get(this.currentStep).forEach(point -> {
-            this.forest.setCell(point.getX(), point.getY(), State.FIRE);
-        });
+        // Cells of next step shall be set to Fire
+        this.setAll(this.steps.get(this.currentStep), State.FIRE);
         return this.forest;
     }
 
+    /**
+     * Go to previous step
+     * 
+     * @return the state of the forest at previous step.
+     */
     public Forest previousStep() {
         if(currentStep <= 0) {
             return this.forest;
         }
-        this.steps.get(this.currentStep).forEach(point -> {
-            this.forest.setCell(point.getX(), point.getY(), State.TREE);
-        });
+        // Before being of fire, cells were TREE
+        this.setAll(this.steps.get(this.currentStep), State.TREE);
         this.currentStep--;
         // setCell(FIRE) enqueues: without this the queue grows by a whole step on every move
         this.forest.getFires().clear();
-        this.steps.get(this.currentStep).forEach(point -> {
-            this.forest.setCell(point.getX(), point.getY(), State.FIRE);
-        });
+        // Set cells on FIRE for previous step
+        this.setAll(this.steps.get(this.currentStep), State.FIRE);
         return this.forest;
+    }
+
+    private int flattenPoint(Point point) {
+        // the history is represented by an array of integers instead of points to improve memory footprint.
+        return point.getY() * width + point.getX();
+    }
+
+    private void setAll(int[] places, State state) {
+        for(int place: places) {
+            this.forest.setCell(place % this.width, place / this.width, state);
+        }
     }
 }
