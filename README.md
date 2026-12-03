@@ -1,0 +1,38 @@
+# Fire simulation
+
+Fire spreading through a forest grid: each step, every burning cell turns to ash and sets each of its 4 neighbouring trees on fire with the configured probability.
+
+## Requirements
+
+JDK 17 or later. No dependencies.
+
+## Compile
+
+From the project root:
+
+```sh
+javac -d bin $(find src -name '*.java')
+```
+
+## Run
+
+Prints the initial and final forest and the number of steps.
+
+```sh
+java -cp bin fr.alexandreleborgne.fire.app.App config_cli.txt
+```
+
+## Configuration file
+
+```
+height: 20
+width: 40
+fires: (0,1), (3,3), (6,8)
+propagation: 0.55
+```
+
+- `height`, `width`: grid size in cells, greater than 0.
+- `fires`: starting fires as `(x,y)`, with `0 <= x < width` and `0 <= y < height`.
+- `propagation`: probability, from 0 to 1, that a fire spreads to a neighbouring tree.
+
+`config_cli.txt` is a small grid that is readable in the console.
