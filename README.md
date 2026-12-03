@@ -16,10 +16,16 @@ javac -d bin $(find src -name '*.java')
 
 ## Run
 
-Prints the initial and final forest and the number of steps.
+Window (default): compute the steps, then play, pause or browse them. Mouse wheel zooms, drag pans, double-click fits the grid.
 
 ```sh
-java -cp bin fr.alexandreleborgne.fire.app.App config_cli.txt
+java -cp bin fr.alexandreleborgne.fire.app.App config.txt
+```
+
+CLI (`--cli`): prints the initial and final forest and the number of steps.
+
+```sh
+java -cp bin fr.alexandreleborgne.fire.app.App --cli config_cli.txt
 ```
 
 ## Configuration file
@@ -35,4 +41,4 @@ propagation: 0.55
 - `fires`: starting fires as `(x,y)`, with `0 <= x < width` and `0 <= y < height`.
 - `propagation`: probability, from 0 to 1, that a fire spreads to a neighbouring tree.
 
-`config_cli.txt` is a small grid that is readable in the console.
+`config_cli.txt` is a small grid that is readable in the console. `config.txt` is a large one (5000 x 3000) meant for the window. In the window, the side panel edits the configuration and saves it to the file on Reset.
