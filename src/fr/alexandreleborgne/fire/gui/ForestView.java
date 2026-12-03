@@ -30,7 +30,7 @@ public class ForestView extends JPanel {
     private static final int MIN_CELL_PIXELS = 4;
     private static final int BACKGROUND = 0x202020;
     /** Indexed by State.getValue(). CATCHING_FIRE (light orange): the fires of the next step. */
-    private static final int[] PALETTE = { 0x2E7D32, 0x757575, 0xFFB74D, 0xFF6D00 };
+    static final int[] PALETTE = { 0x2E7D32, 0x757575, 0xFFB74D, 0xFF6D00 };
 
     private final ForestLevels levels;
     private BufferedImage frame;
@@ -154,7 +154,8 @@ public class ForestView extends JPanel {
             lvl++;
         }
         double size = cellSize * (1L << lvl);
-        int lw = ForestLevels.sizeAt(forest.getWidth(), lvl), lh = ForestLevels.sizeAt(forest.getHeight(), lvl);
+        int lw = ForestLevels.sizeAt(forest.getWidth(), lvl);
+        int lh = ForestLevels.sizeAt(forest.getHeight(), lvl);
         byte[] cells = lvl == 0 ? null : levels.level(lvl);
         // Column -> cell x once per frame instead of once per pixel (-1 = outside the grid)
         int[] cellX = new int[w];
