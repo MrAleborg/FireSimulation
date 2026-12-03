@@ -1,9 +1,11 @@
 package fr.alexandreleborgne.fire.gui;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -243,7 +245,7 @@ public class SimulationWindow extends JFrame {
         replayButton.setEnabled(computed && (Integer) stepField.getValue() != 0);
     }
 
-    private JPanel configPanel(Font font) {
+    private JComponent configPanel(Font font) {
         Configuration config = simulator.getConfig();
         heightField.setValue(config.getHeight());
         widthField.setValue(config.getWidth());
@@ -268,12 +270,41 @@ public class SimulationWindow extends JFrame {
         hint.setAlignmentX(LEFT_ALIGNMENT);
         fields.add(hint);
 
+        fields.add(Box.createVerticalStrut(16));
+        JPanel legend = legendPanel(font.deriveFont(18f));
+        legend.setAlignmentX(LEFT_ALIGNMENT);
+        fields.add(legend);
+
         // Keep fields at their natural height instead of stretching down the whole side
         JPanel side = new JPanel(new BorderLayout());
         side.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         side.add(fields, BorderLayout.NORTH);
-        side.setPreferredSize(new Dimension(320, 0));
-        return side;
+        // Scrolls when the window is too short to show the fields and the legend
+        JScrollPane scroll = new JScrollPane(side, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        // Room for the scroll bar, so the content keeps its 320 px when it shows
+        scroll.setPreferredSize(new Dimension(320 + scroll.getVerticalScrollBar().getPreferredSize().width, 0));
+        return scroll;
+    }
+
+    /** One colored swatch per cell state, in ForestView's colors. */
+    private static JPanel legendPanel(Font font) {
+        // Indexed by State.getValue(), like ForestView.PALETTE
+        String[] names = { "Tree", "Ash", "Catching fire (next step)", "Fire" };
+        JPanel legend = new JPanel(new GridLayout(0, 1, 0, 6));
+        legend.setBorder(BorderFactory.createTitledBorder(null, "Legend", 0, 0, font));
+        for (int i = 0; i < names.length; i++) {
+            JLabel label = new JLabel(names[i]);
+            label.setFont(font);
+            // Swatch drawn as a thick left border, then a gap before the text
+            label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 24, 0, 0, new Color(ForestView.PALETTE[i])),
+                BorderFactory.createEmptyBorder(0, 10, 0, 0)));
+            legend.add(label);
+        }
+        return legend;
     }
 
     private static void addField(JPanel panel, String text, JComponent field, Font font) {
