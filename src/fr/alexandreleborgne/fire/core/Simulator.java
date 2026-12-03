@@ -168,6 +168,7 @@ public class Simulator {
         this.forest.getFires().clear();
         // Cells of next step shall be set to Fire
         this.setAll(this.steps.get(this.currentStep), State.FIRE);
+        this.setNextFires(State.CATCHING_FIRE);
         return this.forest;
     }
 
@@ -180,14 +181,31 @@ public class Simulator {
         if(currentStep <= 0) {
             return this.forest;
         }
-        // Before being of fire, cells were TREE
-        this.setAll(this.steps.get(this.currentStep), State.TREE);
+        // Before being on fire, cells were TREE; the current fires become the next fires again
+        this.setNextFires(State.TREE);
+        this.setAll(this.steps.get(this.currentStep), State.CATCHING_FIRE);
         this.currentStep--;
         // setCell(FIRE) enqueues: without this the queue grows by a whole step on every move
         this.forest.getFires().clear();
         // Set cells on FIRE for previous step
         this.setAll(this.steps.get(this.currentStep), State.FIRE);
         return this.forest;
+    }
+
+    /**
+     * Every cell that changes when moving between two steps (either order).
+     * 
+     * @return The fires of each step from one to the other, plus the next fires of the later one.
+     */
+    public List<int[]> getChanges(int from, int to) {
+        return this.steps.subList(Math.min(from, to), Math.min(Math.max(from, to) + 2, this.steps.size()));
+    }
+
+    /** Marks the fires of the step after the current one, if any: CATCHING_FIRE shows them, TREE hides them. */
+    private void setNextFires(State state) {
+        if (this.currentStep + 1 < this.steps.size()) {
+            this.setAll(this.steps.get(this.currentStep + 1), state);
+        }
     }
 
     private int flattenPoint(Point point) {

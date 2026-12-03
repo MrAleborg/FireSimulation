@@ -27,6 +27,9 @@ public class Configuration {
     private static final Pattern POINT_PATTERN = Pattern.compile(POINT_REGEX);
     private static final Pattern PROPAGATION_PATTERN = Pattern.compile("^\\s*propagation\\s*:\\s*(\\d(\\.\\d+)?)\\s*$");
 
+    /** About 340 MB of heap at ~8.5 bytes per cell, far below the int overflow of y * width + x. */
+    public static final long MAX_CELLS = 40_000_000L;
+
     private int height = -1;
     private int width = -1;
     private List<Point> fires = Collections.emptyList();
@@ -115,6 +118,9 @@ public class Configuration {
     public void validate() throws IllegalArgumentException {
         if (this.height <= 0 || this.width <= 0) {
             throw new IllegalArgumentException("Height and width must be greater than 0");
+        }
+        if ((long) this.height * this.width > MAX_CELLS) {
+            throw new IllegalArgumentException("Height x width must not exceed %d cells.".formatted(MAX_CELLS));
         }
         if(this.fires.stream().anyMatch(point -> 
             point.getX() < 0 || point.getX() >= this.width || point.getY() < 0 || point.getY() >= height)) {
