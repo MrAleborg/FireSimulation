@@ -28,6 +28,18 @@ CLI (`--cli`): prints the initial and final forest and the number of steps.
 java -cp bin fr.alexandreleborgne.fire.app.App --cli config_cli.txt
 ```
 
+### Colors in the window
+
+| Color | Cell state |
+|-------|------------|
+| Green | Tree |
+| Grey | Ash: the cell has burned |
+| Dark orange | Fire: burning at this step |
+| Light orange | Catching fire: a tree that burns at the next step |
+| Dark grey | Background, outside the grid |
+
+When zoomed out so far that a cell would be smaller than 4 pixels, each drawn square covers a block of cells and shows its most severe state (fire, then catching fire, then ash, then tree), so small fires stay visible.
+
 ## Configuration file
 
 ```
